@@ -19,7 +19,9 @@ Kaynaklar:
   [1] calisan_el_kitabi.md — Yıllık İzin
 ```
 
-<!-- TODO: add a demo GIF of the Gradio app here -->
+![Demo](docs/demo.gif)
+
+<sub>Screen recording of the Gradio app answering over İş Kanunu + KVKK with `gemini-3.5-flash-lite`. It was captured automatically by [`scripts/make_demo_gif.py`](scripts/make_demo_gif.py), which uses Playwright to type the questions and wait for the answers.</sub>
 
 ## Results
 
@@ -236,7 +238,7 @@ app/             FastAPI + Gradio
 data/sample/     a fictional Turkish employee handbook
 data/mevzuat/    İş Kanunu + KVKK (via scripts/download_mevzuat.py)
 eval/            question sets
-scripts/         corpus download
+scripts/         corpus download, demo GIF
 tests/           offline tests
 ```
 

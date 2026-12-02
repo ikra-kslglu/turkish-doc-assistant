@@ -21,7 +21,7 @@ openai = ["openai>=1.40"]
 local = ["sentence-transformers>=3.0"]
 api = ["fastapi>=0.110", "uvicorn>=0.29", "python-multipart>=0.0.9"]
 ui = ["gradio>=5.0"]
-dev = ["pytest>=8.0", "ruff>=0.5"]
+dev = ["pytest>=8.0", "ruff>=0.5", "pillow>=10.1"]
 all = ["docqa[gemini,openai,local,api,ui]"]
 
 [project.scripts]
