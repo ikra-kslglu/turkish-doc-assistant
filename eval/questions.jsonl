@@ -1,0 +1,25 @@
+{"id": "q01", "question": "Yedi yıldır şirkette çalışıyorum, yılda kaç gün izin kullanabilirim?", "evidence": "yıllık izni 21 iş günüdür", "keywords": ["21"]}
+{"id": "q02", "question": "Tatile çıkmak için talebimi ne kadar önceden girmem gerekiyor?", "evidence": "en az 10 iş günü önceden", "keywords": ["10 iş günü"]}
+{"id": "q03", "question": "Bu yıl kullanmadığım izinleri seneye aktarabilir miyim?", "evidence": "en fazla 5 iş günü bir sonraki yıla devredilebilir", "keywords": ["5 iş günü", "31 Mart"]}
+{"id": "q04", "question": "Bebeğim doğdu, kaç gün izin alabilirim?", "evidence": "10 iş günü ücretli babalık izni", "keywords": ["10 iş günü"]}
+{"id": "q05", "question": "Hangi gün herkesin ofiste olması gerekiyor?", "evidence": "Salı günleri tüm ekipler için ofis günüdür", "keywords": ["Salı"]}
+{"id": "q06", "question": "Haftanın kaç günü evden çalışabilirim?", "evidence": "haftada en fazla 3 gün uzaktan çalışabilir", "keywords": ["3 gün"]}
+{"id": "q07", "question": "Başka bir ülkeden ne kadar süre çalışmama izin var?", "evidence": "yılda en fazla 30 takvim günü", "keywords": ["30 takvim günü"]}
+{"id": "q08", "question": "Evden çalışanlara faturalar için aylık ne kadar para veriliyor?", "evidence": "aylık 1.250 TL uzaktan çalışma ödeneği", "keywords": ["1.250"]}
+{"id": "q09", "question": "Laptopum çalındı, ne yapmalıyım?", "evidence": "en geç 2 saat içinde bilgi güvenliği ekibine bildirilmelidir", "keywords": ["2 saat"]}
+{"id": "q10", "question": "Şifrem en az kaç karakter olmalı?", "evidence": "en az 14 karakter", "keywords": ["14"]}
+{"id": "q11", "question": "Müşteri dosyalarını ChatGPT gibi bir araca yükleyebilir miyim?", "evidence": "onaylanmamış yapay zekâ araçlarına aktarılamaz", "keywords": ["aktarılamaz"]}
+{"id": "q12", "question": "Fişlerimi masraf sistemine en geç ne zaman girmeliyim?", "evidence": "harcamadan sonraki 30 gün içinde", "keywords": ["30 gün"]}
+{"id": "q13", "question": "Almanya'ya iş gezisine gidiyorum, günlük yemek için ne kadar alırım?", "evidence": "yurt dışı seyahatlerinde ise günlük 60 Avro", "keywords": ["60 Avro"]}
+{"id": "q14", "question": "Altı saatlik bir uçuşta business class alabilir miyim?", "evidence": "dört saati aşan uçuşlarda departman müdürünün onayıyla bir üst sınıf seçilebilir", "keywords": ["departman müdürü"]}
+{"id": "q15", "question": "Kurs ve sertifikalar için şirketin bana ayırdığı yıllık para ne kadar?", "evidence": "yıllık 20.000 TL kişisel eğitim bütçesi", "keywords": ["20.000"]}
+{"id": "q16", "question": "Pahalı bir sertifika programına şirket öderse bir taahhüt vermem gerekir mi?", "evidence": "en az bir yıl şirkette çalışmayı taahhüt eder", "keywords": ["bir yıl"]}
+{"id": "q17", "question": "Zamlar hangi ay maaşa yansıyor?", "evidence": "Maaş artışları Aralık değerlendirmesinin ardından Ocak ayında uygulanır", "keywords": ["Ocak"]}
+{"id": "q18", "question": "Bir arkadaşımı işe önerirsem ne kazanırım?", "evidence": "25.000 TL tavsiye primi", "keywords": ["25.000"]}
+{"id": "q19", "question": "Spor salonu ücretimin ne kadarını şirket karşılıyor?", "evidence": "aylık 1.500 TL'ye kadar", "keywords": ["1.500"]}
+{"id": "q20", "question": "Fazla çalıştığım saatlerin karşılığını nasıl alırım?", "evidence": "yüzde 50 fazlasıyla ödenir", "keywords": ["yüzde 50", "serbest zaman"]}
+{"id": "q21", "question": "Yeni başlayanlara ilk aylarında kim yardımcı oluyor?", "evidence": "yol arkadaşı", "keywords": ["yol arkadaşı"]}
+{"id": "q22", "question": "Şirket araç ya da yakıt desteği veriyor mu?", "evidence": null, "keywords": []}
+{"id": "q23", "question": "Ofiste evcil hayvan getirmek serbest mi?", "evidence": null, "keywords": []}
+{"id": "q24", "question": "Şirketin CEO'su kim?", "evidence": null, "keywords": []}
+{"id": "q25", "question": "Doğum izni alan kadın çalışanlara kaç hafta izin veriliyor?", "evidence": null, "keywords": []}
