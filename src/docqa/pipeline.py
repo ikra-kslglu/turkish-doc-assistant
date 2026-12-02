@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 import time
 from collections import defaultdict
@@ -75,6 +76,7 @@ class DocAssistant:
         self._embedder = embedder
         self.index = index
         self._rewrite_cache: dict[str, list[str]] = {}
+        self._rewrite_cache_loaded = False
 
     # Providers are created lazily, so e.g. BM25-only evaluation needs no API key.
     @property
@@ -125,15 +127,51 @@ class DocAssistant:
         return self.index
 
     # ------------------------------------------------------------ answering
+    @property
+    def _rewrite_cache_path(self) -> Path:
+        return Path(self.settings.index_dir) / "rewrites.json"
+
+    def _load_rewrite_cache(self) -> None:
+        """Rewrites are stored per LLM next to the index, so repeated or resumed
+        evaluations reuse them instead of spending API calls (and stay reproducible)."""
+        if self._rewrite_cache_loaded:
+            return
+        self._rewrite_cache_loaded = True
+        try:
+            data = json.loads(self._rewrite_cache_path.read_text(encoding="utf-8"))
+            self._rewrite_cache = data.get(self.llm.name, {})
+        except (FileNotFoundError, ValueError):
+            pass
+
+    def _save_rewrite_cache(self) -> None:
+        path = self._rewrite_cache_path
+        if not path.parent.exists():
+            return
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (FileNotFoundError, ValueError):
+            data = {}
+        data[self.llm.name] = self._rewrite_cache
+        tmp = path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
+        tmp.replace(path)
+
     def rewrite_query(self, question: str, n: int = 2) -> list[str]:
-        """Ask the LLM for formal re-phrasings of a colloquial question (cached; [] on failure)."""
+        """Ask the LLM for formal re-phrasings of a colloquial question (cached).
+
+        A reply that isn't valid JSON falls back to no rewrites. API errors (e.g. an
+        exhausted quota) are raised: silently searching without rewrites would make
+        an evaluation of query rewriting measure something else."""
+        self._load_rewrite_cache()
         if question not in self._rewrite_cache:
+            reply = self.llm.generate(REWRITE_SYSTEM, REWRITE_PROMPT.format(n=n, question=question))
             try:
-                raw = extract_json(self.llm.generate(REWRITE_SYSTEM, REWRITE_PROMPT.format(n=n, question=question)))
+                raw = extract_json(reply)
                 rewrites = [str(r).strip() for r in raw if str(r).strip()] if isinstance(raw, list) else []
-            except Exception:  # noqa: BLE001 - retrieval must still work without rewrites
+            except ValueError:
                 rewrites = []
             self._rewrite_cache[question] = rewrites[:n]
+            self._save_rewrite_cache()
         return self._rewrite_cache[question]
 
     def _search(self, query: str, k: int, mode: str) -> list[Hit]:

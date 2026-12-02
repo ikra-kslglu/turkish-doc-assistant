@@ -40,7 +40,18 @@ class Embedder(Protocol):
 
 
 # --------------------------------------------------------------------- helpers
+class QuotaExceeded(RuntimeError):
+    """A daily/plan quota is used up: retrying now won't help, try again later."""
+
+
+def is_daily_quota(err: Exception) -> bool:
+    msg = str(err).lower().replace(" ", "")
+    return "perday" in msg or "requestsperday" in msg
+
+
 def _is_transient(err: Exception) -> bool:
+    if is_daily_quota(err):
+        return False
     msg = str(err).lower()
     return any(s in msg for s in ("429", "rate", "resource_exhausted", "quota", "503", "unavailable", "timeout"))
 
@@ -51,6 +62,8 @@ def with_retry(fn: Callable[[], T], attempts: int = 5, base_delay: float = 2.0) 
         try:
             return fn()
         except Exception as err:  # noqa: BLE001 - SDKs raise different types
+            if is_daily_quota(err):
+                raise QuotaExceeded(f"Daily API quota exhausted: {str(err)[:300]}") from err
             if attempt == attempts - 1 or not _is_transient(err):
                 raise
             time.sleep(base_delay * 2**attempt)

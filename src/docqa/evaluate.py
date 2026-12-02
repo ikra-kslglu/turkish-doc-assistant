@@ -151,43 +151,70 @@ class Judge:
                 verdict = extract_json(self.llm.generate(JUDGE_SYSTEM, prompt))
                 if isinstance(verdict, dict) and isinstance(verdict.get("correct"), bool):
                     return verdict["correct"]
-            except Exception:  # noqa: BLE001
-                pass
+            except ValueError:  # unparseable verdict: ask once more (API errors propagate)
+                continue
         return None  # undecided: falls back to the strict result
 
 
 def evaluate_answers(
-    assistant, items: list[EvalItem], delay_s: float = 0.0, log=None, judge: Judge | None = None
+    assistant,
+    items: list[EvalItem],
+    delay_s: float = 0.0,
+    log=None,
+    judge: Judge | None = None,
+    done_rows: list[dict] | None = None,
 ) -> dict:
+    """Answer and score every item. ``done_rows`` (from an earlier, interrupted run) are
+    reused instead of asked again. If the API quota runs out, the run stops early and
+    the result is marked incomplete so it can be resumed later."""
+    from .providers import QuotaExceeded
+
+    previous = {r["id"]: r for r in (done_rows or [])}
     rows = []
+    stopped = None
     for n, it in enumerate(items, 1):
+        if it.id in previous:
+            rows.append(previous[it.id])
+            continue
         if log:
             log(f"[{n}/{len(items)}] {it.id}")
-        ans = assistant.ask(it.question)
-        judged = None
-        if it.answerable:
-            correct = ans.found and all(contains(ans.text, kw) for kw in it.keywords)
-            cited_ok = any(contains(s.text, it.evidence) for s in ans.sources)
-            false_refusal = not ans.found
-            if judge is not None:
-                if correct or not ans.found:
-                    judged = correct  # no call needed
-                else:
-                    verdict = judge(it.question, it.evidence, it.keywords, ans.text)
-                    judged = correct if verdict is None else verdict
-                    if delay_s:
-                        time.sleep(delay_s)
-        else:
-            correct = not ans.found
-            cited_ok = None
-            false_refusal = None
-            judged = correct if judge is not None else None
-        rows.append({"id": it.id, "type": it.type, "question": it.question, "answer": ans.text,
-                     "correct": correct, "judge_correct": judged, "citation_ok": cited_ok,
-                     "false_refusal": false_refusal, "latency_s": round(ans.latency_s, 2)})
+        try:
+            row = _answer_and_score(assistant, it, delay_s, judge)
+        except QuotaExceeded as err:
+            stopped = str(err)
+            break
+        rows.append(row)
         if delay_s:
             time.sleep(delay_s)  # stay under free-tier rate limits
+    return _summarize_rows(rows, judge, total=len(items), stopped=stopped)
 
+
+def _answer_and_score(assistant, it: EvalItem, delay_s: float, judge: Judge | None) -> dict:
+    ans = assistant.ask(it.question)
+    judged = None
+    if it.answerable:
+        correct = ans.found and all(contains(ans.text, kw) for kw in it.keywords)
+        cited_ok = any(contains(s.text, it.evidence) for s in ans.sources)
+        false_refusal = not ans.found
+        if judge is not None:
+            if correct or not ans.found:
+                judged = correct  # no call needed
+            else:
+                verdict = judge(it.question, it.evidence, it.keywords, ans.text)
+                judged = correct if verdict is None else verdict
+                if delay_s:
+                    time.sleep(delay_s)
+    else:
+        correct = not ans.found
+        cited_ok = None
+        false_refusal = None
+        judged = correct if judge is not None else None
+    return {"id": it.id, "type": it.type, "question": it.question, "answer": ans.text,
+            "correct": correct, "judge_correct": judged, "citation_ok": cited_ok,
+            "false_refusal": false_refusal, "latency_s": round(ans.latency_s, 2)}
+
+
+def _summarize_rows(rows: list[dict], judge: Judge | None, total: int, stopped: str | None) -> dict:
     ans_rows = [r for r in rows if r["citation_ok"] is not None]
     un_rows = [r for r in rows if r["citation_ok"] is None]
     types = [t for t in TYPES if any(r["type"] == t for r in rows)]
@@ -198,10 +225,13 @@ def evaluate_answers(
         "false_refusals": sum(bool(r["false_refusal"]) for r in ans_rows),
         "accuracy_by_type": {t: summarize(r["correct"] for r in rows if r["type"] == t) for t in types},
         "mean_latency_s": sum(r["latency_s"] for r in rows) / len(rows) if rows else 0,
+        "completed": len(rows),
+        "total": total,
+        "stopped": stopped,
         "rows": rows,
     }
-    if judge is not None:
-        result["judge"] = judge.name
+    if judge is not None or any(r.get("judge_correct") is not None for r in rows):
+        result["judge"] = judge.name if judge is not None else "previous run"
         result["judge_accuracy"] = summarize(r["judge_correct"] for r in ans_rows)
         result["judge_accuracy_by_type"] = {
             t: summarize(r["judge_correct"] for r in rows if r["type"] == t) for t in types
@@ -241,6 +271,12 @@ def to_markdown(retrieval: dict, answers: dict | None, assistant, k: int, items:
             lines.append(f"| {mode} | " + " | ".join(fmt(r["hit_by_type"].get(t, {"n": 0})) for t in types) + " |")
 
     if answers:
+        if answers.get("stopped"):
+            lines += [
+                "",
+                f"> ⚠️ **Incomplete:** {answers['completed']}/{answers['total']} questions answered before the run "
+                "stopped (API quota). Run the same command again with `--resume` to finish.",
+            ]
         lines += [
             "",
             f"## Answers ({assistant.llm.name}, retrieval: {s.retrieval_mode})",
@@ -283,5 +319,14 @@ def to_markdown(retrieval: dict, answers: dict | None, assistant, k: int, items:
     return "\n".join(lines) + "\n"
 
 
-def to_json(retrieval: dict, answers: dict | None) -> str:
-    return json.dumps({"retrieval": retrieval, "answers": answers}, ensure_ascii=False, indent=2, default=list)
+def run_config(assistant) -> dict:
+    """Settings that must match for an interrupted run to be resumed."""
+    s = assistant.settings
+    return {"llm": f"{s.llm_provider}:{s.llm_model}", "prompt_version": s.prompt_version,
+            "query_rewrite": s.query_rewrite, "retrieval_mode": s.retrieval_mode, "top_k": s.top_k,
+            "embedder": assistant.index.meta.get("embedder") if assistant.index else None}
+
+
+def to_json(retrieval: dict, answers: dict | None, config: dict | None = None) -> str:
+    data = {"config": config, "retrieval": retrieval, "answers": answers}
+    return json.dumps(data, ensure_ascii=False, indent=2, default=list)

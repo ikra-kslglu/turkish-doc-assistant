@@ -111,3 +111,75 @@ def test_metadata_questions_are_detected():
     assert is_metadata_question("6698 sayılı kanun Resmi Gazete'de ne zaman yayımlandı?")
     assert not is_metadata_question("Yıllık izin en az kaç günlük parçalara bölünebilir?")
     assert not is_metadata_question("Mahkeme tazminatı hesaplarken hangi tarihteki ücreti esas alır?")
+
+
+# ------------------------------------------------------------- quota & resume
+class QuotaLLM(RoutingLLM):
+    """Works for `budget` calls, then fails like Gemini's daily free-tier limit."""
+
+    def __init__(self, budget, **kw):
+        super().__init__(**kw)
+        self.budget = budget
+
+    def generate(self, system, prompt):
+        if self.budget <= 0:
+            raise RuntimeError("429 RESOURCE_EXHAUSTED ... GenerateRequestsPerDayPerProjectPerModel-FreeTier")
+        self.budget -= 1
+        return super().generate(system, prompt)
+
+
+def test_daily_quota_is_not_retried():
+    from docqa.providers import QuotaExceeded, with_retry
+
+    calls = []
+
+    def fail():
+        calls.append(1)
+        raise RuntimeError("429 RESOURCE_EXHAUSTED: Generate content requests per day limit exceeded")
+
+    with pytest.raises(QuotaExceeded):
+        with_retry(fail, base_delay=0)
+    assert len(calls) == 1
+
+
+def test_quota_stops_eval_and_resume_finishes_it(tmp_path, monkeypatch):
+    import docqa.providers as providers
+
+    # the fake LLM raises a plain RuntimeError; route it through with_retry like real providers do
+    def ask_through_retry(llm):
+        original = llm.generate
+        llm.generate = lambda system, prompt: providers.with_retry(lambda: original(system, prompt), base_delay=0)
+        return llm
+
+    items = [EvalItem(f"q{i}", "Yıllık izin kaç gün?", "yıllık izni 21 iş günüdür", ["21 iş günü"], "direct")
+             for i in range(5)]
+    a = _assistant(tmp_path, ask_through_retry(QuotaLLM(budget=3)))
+    first = evaluate_answers(a, items)
+    assert first["stopped"] and first["completed"] == 3 and first["total"] == 5
+
+    b = _assistant(tmp_path, ask_through_retry(QuotaLLM(budget=10)))
+    second = evaluate_answers(b, items, done_rows=first["rows"])
+    assert not second["stopped"] and second["completed"] == 5
+    assert b.llm.calls["answer"] == 2  # only the missing ones were asked
+
+
+def test_rewrite_errors_propagate_and_rewrites_are_cached_on_disk(tmp_path):
+    from docqa.providers import QuotaExceeded
+
+    class QuotaOnRewrite(RoutingLLM):
+        def generate(self, system, prompt):
+            if "yeniden yaz" in prompt:
+                raise QuotaExceeded("daily quota")
+            return super().generate(system, prompt)
+
+    a = _assistant(tmp_path, QuotaOnRewrite(), query_rewrite=True)
+    with pytest.raises(QuotaExceeded):  # must not silently search without rewrites
+        a.retrieve("Şifrem ne kadar uzun olmalı?")
+
+    llm = RoutingLLM(rewrites=["parola uzunluğu"])
+    _assistant(tmp_path, llm, query_rewrite=True).retrieve("Şifrem ne kadar uzun olmalı?")
+    assert (tmp_path / "idx" / "rewrites.json").exists()
+
+    llm2 = RoutingLLM()
+    _assistant(tmp_path, llm2, query_rewrite=True).retrieve("Şifrem ne kadar uzun olmalı?")
+    assert llm2.calls["rewrite"] == 0  # served from the on-disk cache

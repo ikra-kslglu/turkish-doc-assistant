@@ -68,10 +68,23 @@ def _assistant_with_index(settings: Settings, docs: list[str], rebuild: bool) ->
 
 
 def cmd_eval(args, settings: Settings) -> None:
-    from .evaluate import evaluate_answers, evaluate_retrieval, load_eval_set, to_json, to_markdown
+    from .evaluate import evaluate_answers, evaluate_retrieval, load_eval_set, run_config, to_json, to_markdown
 
     items = load_eval_set(args.eval_file)
     assistant = _assistant_with_index(settings, args.docs, args.rebuild)
+    out = Path(args.out)
+    config = run_config(assistant)
+
+    done_rows = None
+    if args.resume and out.with_suffix(".json").exists():
+        previous = json.loads(out.with_suffix(".json").read_text(encoding="utf-8"))
+        if previous.get("config") != config:
+            raise ValueError(
+                f"Cannot resume: {out.with_suffix('.json')} was made with different settings "
+                f"({previous.get('config')} vs {config}). Use the same flags or another --out."
+            )
+        done_rows = (previous.get("answers") or {}).get("rows") or []
+        print(f"Resuming: {len(done_rows)} answers already done.")
 
     modes = ["bm25"] if settings.retrieval_mode == "bm25" else ["bm25", "dense", "hybrid"]
     retrieval = evaluate_retrieval(assistant, items, modes, settings.top_k)
@@ -87,16 +100,19 @@ def cmd_eval(args, settings: Settings) -> None:
             )
             judge = Judge(get_llm(judge_settings))
         answers = evaluate_answers(
-            assistant, items, args.delay, log=lambda m: print(m, end="\r", flush=True), judge=judge
+            assistant, items, args.delay, log=lambda m: print(m, end="\r", flush=True), judge=judge,
+            done_rows=done_rows,
         )
 
     report = to_markdown(retrieval, answers, assistant, settings.top_k, items)
-    out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(report, encoding="utf-8")
-    out.with_suffix(".json").write_text(to_json(retrieval, answers), encoding="utf-8")
+    out.with_suffix(".json").write_text(to_json(retrieval, answers, config), encoding="utf-8")
     print(report)
     print(f"Saved to {out}")
+    if answers and answers.get("stopped"):
+        print(f"\n⚠️  Stopped early: {answers['stopped'][:200]}")
+        print("    Run the same command again with --resume once the quota resets.")
 
 
 def cmd_generate_eval(args, settings: Settings) -> None:
@@ -151,6 +167,8 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--rebuild", action="store_true", help="rebuild the index first")
     p.add_argument("--retrieval-only", action="store_true", help="skip the LLM (no API calls for answers)")
     p.add_argument("--delay", type=float, default=0.0, help="seconds between LLM calls (free-tier limits)")
+    p.add_argument("--resume", action="store_true",
+                   help="continue an interrupted run, reusing answers saved in the --out .json")
     p.add_argument("--judge", choices=["gemini", "openai", "ollama"],
                    help="also score answers with an LLM judge from this provider (model: $JUDGE_MODEL or default)")
     p.add_argument("--out", default="results/eval.md")

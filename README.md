@@ -54,10 +54,10 @@ The first run used 187 questions (169 answerable, 18 unanswerable). Hybrid retri
 
 Each change can be switched on and off, so every row below differs from the previous one by exactly one change. The set is now 159 questions (141 answerable, 18 unanswerable), after removing 28 trivia questions.
 
-<!-- Fill in from results/mevzuat_A.md, _B.md, _C.md -->
+<!-- B and C: fill in from results/mevzuat_B.md, _C.md -->
 | Config | Hit@4 (all / paraphrase) | Accuracy, strict | Accuracy, LLM judge | False refusals | Correct refusals |
 |---|---|---|---|---|---|
-| A: baseline (prompt v1) | | | | | |
+| A: baseline (prompt v1) | 0.86 / 0.69 | 0.79 | 0.87 | 19 / 141 | 18 / 18 |
 | B: + prompt v2 | | | | | |
 | C: + query rewriting | | | | | |
 
