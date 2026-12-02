@@ -10,8 +10,8 @@ from pathlib import Path
 
 from .chunking import Chunk, chunk_sections
 from .config import Settings
-from .loaders import collect_files, load_document
 from .jsonutil import extract_json
+from .loaders import collect_files, load_document
 from .prompts import NOT_FOUND, REWRITE_PROMPT, REWRITE_SYSTEM, build_prompt, get_system_prompt
 from .providers import LLM, Embedder, get_embedder, get_llm
 from .store import RRF_K, Hit, VectorIndex

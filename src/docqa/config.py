@@ -55,7 +55,7 @@ class Settings:
         self.index_dir = Path(self.index_dir)
 
     @classmethod
-    def from_env(cls, **overrides) -> "Settings":
+    def from_env(cls, **overrides) -> Settings:
         load_dotenv()
         env = os.environ.get
         values = dict(

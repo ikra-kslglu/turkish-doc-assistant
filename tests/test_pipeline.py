@@ -1,10 +1,9 @@
 import pytest
 
+from conftest import SAMPLE_DIR, FakeLLM, HashEmbedder
 from docqa.evaluate import evaluate_retrieval, load_eval_set
 from docqa.pipeline import DocAssistant, is_not_found, parse_citations
 from docqa.prompts import NOT_FOUND
-
-from conftest import SAMPLE_DIR, FakeLLM, HashEmbedder
 
 EVAL_FILE = SAMPLE_DIR.parents[1] / "eval" / "questions.jsonl"
 

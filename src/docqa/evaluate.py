@@ -156,7 +156,9 @@ class Judge:
         return None  # undecided: falls back to the strict result
 
 
-def evaluate_answers(assistant, items: list[EvalItem], delay_s: float = 0.0, log=None, judge: Judge | None = None) -> dict:
+def evaluate_answers(
+    assistant, items: list[EvalItem], delay_s: float = 0.0, log=None, judge: Judge | None = None
+) -> dict:
     rows = []
     for n, it in enumerate(items, 1):
         if log:
@@ -248,7 +250,8 @@ def to_markdown(retrieval: dict, answers: dict | None, assistant, k: int, items:
             f"| Answer accuracy, strict keywords (answerable) | {fmt(answers['answer_accuracy'])} |",
         ]
         if "judge" in answers:
-            lines.append(f"| Answer accuracy, LLM judge `{answers['judge']}` (answerable) | {fmt(answers['judge_accuracy'])} |")
+            judge_label = f"Answer accuracy, LLM judge `{answers['judge']}` (answerable)"
+            lines.append(f"| {judge_label} | {fmt(answers['judge_accuracy'])} |")
         lines += [
             f"| Citation accuracy (answerable) | {fmt(answers['citation_accuracy'])} |",
             f"| Correct refusals (unanswerable) | {fmt(answers['refusal_accuracy'])} |",

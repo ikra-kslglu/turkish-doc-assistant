@@ -15,7 +15,8 @@ import os
 import time
 import urllib.error
 import urllib.request
-from typing import Callable, Protocol, TypeVar
+from collections.abc import Callable
+from typing import Protocol, TypeVar
 
 import numpy as np
 
@@ -75,6 +76,14 @@ def _post_json(url: str, payload: dict, timeout: float = 300) -> dict:
     try:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             return json.loads(resp.read())
+    except urllib.error.HTTPError as err:  # Ollama answered, but with an error (e.g. model not found)
+        detail = err.read().decode("utf-8", "replace")
+        try:
+            detail = json.loads(detail).get("error", detail)
+        except ValueError:
+            pass
+        hint = f" Run `ollama pull {payload.get('model')}` or check `ollama list`." if err.code == 404 else ""
+        raise RuntimeError(f"Ollama returned HTTP {err.code}: {detail}.{hint}") from err
     except urllib.error.URLError as err:
         raise RuntimeError(f"Could not reach Ollama at {url}. Is `ollama serve` running?") from err
 

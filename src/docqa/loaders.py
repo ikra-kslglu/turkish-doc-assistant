@@ -101,7 +101,7 @@ def split_legal_articles(source: str, pages: list[str]) -> list[Section]:
     preamble = full[: blocks[0][0]].strip()
     if preamble:
         sections.append(Section(source, "giriş (s. 1)", preamble))
-    for (start, label, title, page), nxt in zip(blocks, blocks[1:] + [None]):
+    for (start, label, title, page), nxt in zip(blocks, blocks[1:] + [None], strict=True):
         body = full[start : nxt[0] if nxt else len(full)].strip()
         location = f"{label} — {title} (s. {page})" if title else f"{label} (s. {page})"
         sections.append(Section(source, location, body))
@@ -121,7 +121,7 @@ def load_markdown(path: Path) -> list[Section]:
     preamble = raw[: matches[0].start()].strip()
     if preamble:
         sections.append(Section(path.name, "giriş", normalize_whitespace(preamble)))
-    for m, nxt in zip(matches, matches[1:] + [None]):
+    for m, nxt in zip(matches, matches[1:] + [None], strict=True):
         heading = m.group(2).strip()
         body = raw[m.end() : nxt.start() if nxt else len(raw)]
         body = normalize_whitespace(body)

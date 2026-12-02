@@ -2,13 +2,12 @@ import json
 
 import pytest
 
+from conftest import SAMPLE_DIR, HashEmbedder
 from docqa.config import Settings
 from docqa.evaluate import EvalItem, Judge, evaluate_answers
 from docqa.generate import is_metadata_question
 from docqa.pipeline import DocAssistant
 from docqa.prompts import NOT_FOUND, SYSTEM_PROMPT_V1, SYSTEM_PROMPT_V2
-
-from conftest import SAMPLE_DIR, HashEmbedder
 
 
 class RoutingLLM:

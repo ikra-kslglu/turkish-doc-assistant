@@ -1,8 +1,7 @@
+from conftest import SAMPLE_DIR
 from docqa.chunking import chunk_sections
 from docqa.loaders import Section, load_document
 from docqa.text import split_sentences, tokenize, turkish_lower
-
-from conftest import SAMPLE_DIR
 
 
 def test_turkish_lower_handles_dotted_and_dotless_i():

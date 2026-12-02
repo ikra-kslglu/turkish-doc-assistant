@@ -83,7 +83,7 @@ class VectorIndex:
         (directory / "meta.json").write_text(json.dumps(self.meta, ensure_ascii=False, indent=2), encoding="utf-8")
 
     @classmethod
-    def load(cls, directory: str | Path) -> "VectorIndex":
+    def load(cls, directory: str | Path) -> VectorIndex:
         directory = Path(directory)
         if not (directory / "chunks.jsonl").exists():
             raise FileNotFoundError(f"No index in {directory}. Run `docqa index <files>` first.")

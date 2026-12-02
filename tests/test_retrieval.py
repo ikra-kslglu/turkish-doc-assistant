@@ -1,11 +1,10 @@
 import numpy as np
 
+from conftest import HashEmbedder
 from docqa.bm25 import BM25
 from docqa.chunking import Chunk
 from docqa.store import VectorIndex
 from docqa.text import tokenize
-
-from conftest import HashEmbedder
 
 
 def _chunks():

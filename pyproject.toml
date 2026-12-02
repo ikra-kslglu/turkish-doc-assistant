@@ -36,3 +36,17 @@ pythonpath = ["src", "tests", "."]
 
 [tool.ruff]
 line-length = 120
+target-version = "py310"
+
+[tool.ruff.lint]
+# Pin the rule set so new ruff releases (which widen the defaults) don't break CI.
+select = ["E", "F", "W", "I", "UP", "B"]
+ignore = ["B008"]  # FastAPI's `File(...)` in argument defaults is the documented pattern
+
+[tool.ruff.lint.per-file-ignores]
+# Prompt templates are natural-language text; wrapping them would change what the model sees.
+"src/docqa/prompts.py" = ["E501"]
+"src/docqa/generate.py" = ["E501"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["docqa", "conftest"]
