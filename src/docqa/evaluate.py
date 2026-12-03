@@ -250,7 +250,8 @@ def to_markdown(retrieval: dict, answers: dict | None, assistant, k: int, items:
         f"- Documents: {', '.join(assistant.index.meta.get('files', []))}",
         f"- Chunks: {len(assistant.index)} (size {s.chunk_size}, overlap {s.chunk_overlap})",
         f"- Embedder: {assistant.index.meta.get('embedder', 'none (BM25 only)')}",
-        f"- Prompt version: {s.prompt_version} · query rewriting: {'on' if s.query_rewrite else 'off'}",
+        f"- Prompt version: {s.prompt_version} · query rewriting: {'on' if s.query_rewrite else 'off'}"
+        + (f" (original query weight ×{s.original_weight:g})" if s.query_rewrite and s.original_weight != 1.0 else ""),
         "- Values are means with 95% bootstrap confidence intervals.",
         "",
         f"## Retrieval (top-{k})",
@@ -324,7 +325,8 @@ def run_config(assistant) -> dict:
     s = assistant.settings
     return {"llm": f"{s.llm_provider}:{s.llm_model}", "prompt_version": s.prompt_version,
             "query_rewrite": s.query_rewrite, "retrieval_mode": s.retrieval_mode, "top_k": s.top_k,
-            "embedder": assistant.index.meta.get("embedder") if assistant.index else None}
+            "embedder": assistant.index.meta.get("embedder") if assistant.index else None,
+            **({"original_weight": s.original_weight} if s.original_weight != 1.0 else {})}
 
 
 def to_json(retrieval: dict, answers: dict | None, config: dict | None = None) -> str:

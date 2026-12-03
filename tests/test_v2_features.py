@@ -183,3 +183,37 @@ def test_rewrite_errors_propagate_and_rewrites_are_cached_on_disk(tmp_path):
     llm2 = RoutingLLM()
     _assistant(tmp_path, llm2, query_rewrite=True).retrieve("Şifrem ne kadar uzun olmalı?")
     assert llm2.calls["rewrite"] == 0  # served from the on-disk cache
+
+
+def test_per_minute_limit_waits_as_long_as_the_api_asks(monkeypatch):
+    import docqa.providers as providers
+
+    waits = []
+    monkeypatch.setattr(providers.time, "sleep", waits.append)
+    msg = ("429 RESOURCE_EXHAUSTED. Generate content requests per minute limit exceeded on Free Tier. "
+           "Please retry in 11.983972563s. 'retryDelay': '11s'")
+    calls = iter([RuntimeError(msg), RuntimeError(msg), "ok"])
+
+    def flaky():
+        x = next(calls)
+        if isinstance(x, Exception):
+            raise x
+        return x
+
+    assert providers.with_retry(flaky) == "ok"
+    assert waits == [pytest.approx(12.984, abs=0.01)] * 2
+    assert providers.retry_after_seconds(RuntimeError("no hint")) is None
+
+
+def test_original_question_can_outweigh_vague_rewrites(tmp_path):
+    q = "Parolalar en az kaç karakter olmalıdır?"  # already precise
+    vague = ["şirket güvenlik politikası", "bilgi güvenliği kuralları genel"]
+    plain = _assistant(tmp_path, RoutingLLM(), query_rewrite=False).retrieve(q, k=1)[0].chunk
+    weighted = _assistant(tmp_path, RoutingLLM(rewrites=vague), query_rewrite=True, original_weight=3.0)
+    assert weighted.retrieve(q, k=1)[0].chunk.id == plain.id
+
+
+def test_rewrites_with_foreign_script_are_dropped(tmp_path):
+    llm = RoutingLLM(rewrites=["Kişisel Verileri 保護 Kurulu", "veri aktarımının durdurulması"])
+    a = _assistant(tmp_path, llm, query_rewrite=True)
+    assert a.rewrite_query("Kurul aktarımı durdurabilir mi?") == ["veri aktarımının durdurulması"]

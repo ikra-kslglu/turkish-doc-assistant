@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import time
 import urllib.error
 import urllib.request
@@ -56,8 +57,22 @@ def _is_transient(err: Exception) -> bool:
     return any(s in msg for s in ("429", "rate", "resource_exhausted", "quota", "503", "unavailable", "timeout"))
 
 
-def with_retry(fn: Callable[[], T], attempts: int = 5, base_delay: float = 2.0) -> T:
-    """Retry transient API errors (e.g. free-tier rate limits) with exponential backoff."""
+_RETRY_AFTER_RE = re.compile(r"retry in ([\d.]+)\s*s|retryDelay['\"]?\s*[:=]\s*['\"]?(\d+(?:\.\d+)?)s", re.IGNORECASE)
+
+
+def retry_after_seconds(err: Exception) -> float | None:
+    """The wait the API asks for, e.g. Gemini's "Please retry in 11.98s" / retryDelay '11s'."""
+    m = _RETRY_AFTER_RE.search(str(err))
+    if not m:
+        return None
+    return float(m.group(1) or m.group(2))
+
+
+def with_retry(fn: Callable[[], T], attempts: int = 6, base_delay: float = 2.0, max_wait: float = 90.0) -> T:
+    """Retry transient API errors (e.g. per-minute rate limits).
+
+    Waits as long as the API asks for when it says so, otherwise backs off
+    exponentially. A used-up *daily* quota is raised at once as QuotaExceeded."""
     for attempt in range(attempts):
         try:
             return fn()
@@ -66,7 +81,9 @@ def with_retry(fn: Callable[[], T], attempts: int = 5, base_delay: float = 2.0) 
                 raise QuotaExceeded(f"Daily API quota exhausted: {str(err)[:300]}") from err
             if attempt == attempts - 1 or not _is_transient(err):
                 raise
-            time.sleep(base_delay * 2**attempt)
+            asked = retry_after_seconds(err)
+            wait = asked + 1.0 if asked is not None else base_delay * 2**attempt
+            time.sleep(min(wait, max_wait))
     raise AssertionError("unreachable")
 
 

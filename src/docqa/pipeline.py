@@ -48,6 +48,14 @@ class Answer:
         }
 
 
+_FOREIGN_SCRIPT_RE = re.compile(r"[^\u0000-\u024F\u2000-\u206F]")  # anything beyond Latin + punctuation
+
+
+def is_plausible_rewrite(text: str) -> bool:
+    """Drop rewrites with stray characters from other scripts (e.g. "Kişisel Verileri 保護 Kurulu")."""
+    return 3 <= len(text) <= 300 and not _FOREIGN_SCRIPT_RE.search(text)
+
+
 def parse_citations(answer: str, hits: list[Hit]) -> list[Source]:
     """Map [n] markers in the answer back to retrieved chunks; ignore invalid numbers."""
     seen: list[int] = []
@@ -168,6 +176,7 @@ class DocAssistant:
             try:
                 raw = extract_json(reply)
                 rewrites = [str(r).strip() for r in raw if str(r).strip()] if isinstance(raw, list) else []
+                rewrites = [r for r in rewrites if is_plausible_rewrite(r)]
             except ValueError:
                 rewrites = []
             self._rewrite_cache[question] = rewrites[:n]
@@ -188,11 +197,14 @@ class DocAssistant:
             return self._search(question, k, mode)
 
         # Multi-query retrieval: search with the original and each rewrite, fuse ranks (RRF).
+        # The original can be weighted up so that vague rewrites of an already precise
+        # question cannot outvote it.
         scores: dict[int, float] = defaultdict(float)
         chunks = {}
-        for query in [question, *rewrites]:
+        weighted = [(question, self.settings.original_weight)] + [(r, 1.0) for r in rewrites]
+        for query, weight in weighted:
             for rank, hit in enumerate(self._search(query, max(3 * k, 10), mode)):
-                scores[hit.chunk.id] += 1.0 / (RRF_K + rank + 1)
+                scores[hit.chunk.id] += weight / (RRF_K + rank + 1)
                 chunks[hit.chunk.id] = hit.chunk
         top = sorted(scores, key=scores.get, reverse=True)[:k]
         return [Hit(chunks[i], scores[i]) for i in top]

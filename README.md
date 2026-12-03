@@ -52,14 +52,28 @@ The first run used 187 questions (169 answerable, 18 unanswerable). Hybrid retri
 
 #### v0.2 experiments
 
-Each change can be switched on and off, so every row below differs from the previous one by exactly one change. The set is now 159 questions (141 answerable, 18 unanswerable), after removing 28 trivia questions.
+Each change can be switched on and off, so every row below differs from the previous one by exactly one change. Hit@4 is shown for all questions and for paraphrased ones, and accuracy is for answerable questions. The set is now 159 questions (141 answerable, 18 unanswerable), after removing 28 trivia questions.
 
-<!-- B and C: fill in from results/mevzuat_B.md, _C.md -->
+<!-- D: fill in from results/mevzuat_D.md; C's last 12 unanswerable questions: --resume -->
 | Config | Hit@4 (all / paraphrase) | Accuracy, strict | Accuracy, LLM judge | False refusals | Correct refusals |
 |---|---|---|---|---|---|
 | A: baseline (prompt v1) | 0.86 / 0.69 | 0.79 | 0.87 | 19 / 141 | 18 / 18 |
-| B: + prompt v2 | | | | | |
-| C: + query rewriting | | | | | |
+| B: + prompt v2 | 0.86 / 0.69 | 0.78 | 0.88 | **12** / 141 | 18 / 18 |
+| C: + query rewriting | 0.87 / **0.82** | 0.77 | 0.88 | **11** / 141 | 6 / 6 (12 pending) |
+| D: + original question weighted ×2 | | | | | |
+
+What each step did:
+
+- **B: prompt v2** fixed what it was written for. False refusals dropped from 19 to 12 (7 questions where the right article was retrieved but the model said "not found"). All unanswerable questions were still refused, so the gain did not come from guessing more.
+- **C: query rewriting** fixed paraphrased questions, but at a cost.
+
+  | Accuracy (LLM judge) by type | B | C |
+  |---|---|---|
+  | paraphrase | 0.71 | **0.87** |
+  | direct | **0.95** | 0.86 |
+
+  Paraphrase retrieval went from 0.69 to 0.82, and 9 previously missed articles were now found. But 8 others were lost, almost all from questions that were *already* phrased formally. Rewriting *"Kişisel veriler hangi usul ve esaslara uygun olarak işlenebilir?"* produced vaguer queries such as *"…tabi olduğu hukuki esaslar ve usuller"*. With equal weights, two vague rewrites outvote the precise original 2:1 in rank fusion. One rewrite even contained a stray Chinese word (*"Kişisel Verileri 保護 Kurulu"*).
+- **D** tests the obvious fix: the original question gets twice the weight in fusion (`--original-weight 2`). D reuses C's cached rewrites, so the only difference is the weighting and no extra rewrite calls are needed. New rewrites are also checked for characters from other scripts now, but that check is not part of this comparison.
 
 ### Benchmark 2: Sample handbook
 

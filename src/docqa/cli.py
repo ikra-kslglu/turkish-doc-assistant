@@ -147,6 +147,8 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--rewrite", action=argparse.BooleanOptionalAction, default=None,
                         help="LLM query rewriting before search (default: $QUERY_REWRITE or off)")
     parser.add_argument("--prompt-version", type=int, choices=[1, 2], help="answer prompt (default: 2)")
+    parser.add_argument("--original-weight", type=float,
+                        help="with --rewrite: weight of the original question in rank fusion (default: 1)")
     sub = parser.add_subparsers(dest="command", required=True)
 
     p = sub.add_parser("index", help="index files or folders")
@@ -197,6 +199,7 @@ def main(argv: list[str] | None = None) -> None:
         top_k=args.top_k,
         query_rewrite=args.rewrite,
         prompt_version=args.prompt_version,
+        original_weight=args.original_weight,
     )
     try:
         args.func(args, settings)
