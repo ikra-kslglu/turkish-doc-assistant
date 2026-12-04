@@ -31,7 +31,9 @@ class RoutingLLM:
 
 
 def _assistant(tmp_path, llm, **overrides):
-    settings = Settings(llm_provider="ollama", embed_provider="ollama", index_dir=tmp_path / "idx", **overrides)
+    # tests pin the retrieval behaviour they test; the library default (adaptive rewriting) is tested separately
+    opts = {"query_rewrite": False, "rewrite_threshold": 0.0, **overrides}
+    settings = Settings(llm_provider="ollama", embed_provider="ollama", index_dir=tmp_path / "idx", **opts)
     a = DocAssistant(settings, llm=llm, embedder=HashEmbedder())
     a.build_index([SAMPLE_DIR])
     return a
@@ -267,3 +269,8 @@ def test_adaptive_rewrite_skips_questions_phrased_like_the_document(tmp_path):
     assert llm.calls["rewrite"] == 0
     a.retrieve("Şifrem kaç harfli seçilmeli?")  # everyday wording -> rewrite
     assert llm.calls["rewrite"] == 1
+
+
+def test_default_is_adaptive_rewriting():
+    s = Settings()
+    assert s.query_rewrite is True and s.rewrite_threshold == 0.6 and s.prompt_version == 2

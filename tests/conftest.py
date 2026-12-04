@@ -54,4 +54,4 @@ class FakeLLM:
 
 @pytest.fixture
 def settings(tmp_path):
-    return Settings(llm_provider="ollama", embed_provider="ollama", index_dir=tmp_path / "index")
+    return Settings(llm_provider="ollama", embed_provider="ollama", index_dir=tmp_path / "index", query_rewrite=False)

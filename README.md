@@ -60,6 +60,7 @@ Each change can be switched on and off, so every row below differs from the prev
 | B: + prompt v2 | 0.86 / 0.69 | 0.78 | 0.88 | **12** / 141 | 18 / 18 |
 | C: + query rewriting | 0.87 / **0.82** | 0.77 | 0.88 | **11** / 141 | 17 / 18 |
 | D: + original question weighted ×2 | 0.85 / 0.78 | 0.76 | 0.89 | 12 / 141 | 17 / 18 |
+| **F: adaptive rewriting (default)** | **0.89 / 0.80** | **0.82** | **0.91** | **9** / 141 | 17 / 18 |
 
 What each step did:
 
@@ -74,7 +75,7 @@ What each step did:
   Paraphrase retrieval went from 0.69 to 0.82, and 9 previously missed articles were now found. But 8 others were lost, almost all from questions that were *already* phrased formally. Rewriting *"Kişisel veriler hangi usul ve esaslara uygun olarak işlenebilir?"* produced vaguer queries such as *"…tabi olduğu hukuki esaslar ve usuller"*. With equal weights, two vague rewrites outvote the precise original 2:1 in rank fusion. One rewrite even contained a stray Chinese word (*"Kişisel Verileri 保護 Kurulu"*).
 - **D** tested the obvious fix: the original question gets twice the weight in fusion (`--original-weight 2`), with C's cached rewrites, so the weighting is the only difference. **It did not work.** Hit@4 for direct questions stayed at 0.86, and the six formally phrased questions C lost were still lost. Meanwhile paraphrase retrieval slipped from 0.82 to 0.78. At ×2 the original only ties the two rewrites combined, so passages that both rewrites agree on still win.
 
-**Conclusion.** B, C and D are within each other's confidence intervals (judged accuracy 0.88–0.89). Query rewriting *moves* which questions succeed (+16 points on paraphrases, −8 on direct questions) rather than raising the total, and it costs an extra LLM call per question. **The default therefore stays at B** (prompt v2, no rewriting: one call, about 0.7 s, and every unanswerable question refused). Rewriting remains an opt-in (`QUERY_REWRITE=1`) for users who mostly ask in everyday language, as in the demo. The one "failed refusal" in C and D (g187, about civil-servant discipline under Law 657) is borderline rather than invented: the answer quotes the KVKK sentence that applies Law 657 to Board members. The next step was *adaptive* rewriting (F, below).
+**Conclusion.** B, C and D are within each other's confidence intervals (judged accuracy 0.88–0.89). Query rewriting *moves* which questions succeed (+16 points on paraphrases, −8 on direct questions) rather than raising the total, and it costs an extra LLM call per question. At this point the default stayed at B. The one "failed refusal" in C and D (g187, about civil-servant discipline under Law 657) is borderline rather than invented: the answer quotes the KVKK sentence that applies Law 657 to Board members. The next step was *adaptive* rewriting (F, below).
 
 **F: adaptive rewriting.** C's problem was that it rewrote every question, including those already phrased like the law. F rewrites a question only when the plain search looks weak: when the best passage contains less than 60% of the question's word stems (`--rewrite --rewrite-threshold 0.6`). The signal separates the two kinds of question well: the median coverage is 0.75 for direct questions and 0.40 for paraphrased ones. F uses C's cached rewrites, so these retrieval runs cost no API calls:
 
@@ -86,6 +87,16 @@ What each step did:
 | F, threshold 0.5 / 0.7 | 0.89 / 0.90 | 0.92 / 0.93 | 0.80 / 0.82 |
 
 F keeps B's direct-question recall and most of C's paraphrase gain, and it is not sensitive to the threshold. That matters because the threshold was chosen on this same question set. Compared question by question, F finds 8 articles that B misses and misses 3 that B finds; against C the count is 5 to 1. The direction is consistent, but with this many questions it is not yet statistically significant (sign test p ≈ 0.22 for both). Reports: `results/mevzuat_F_retrieval.md`, `_F05_`, `_F07_`.
+
+With answers (threshold 0.6, fixed in advance rather than picking the best of the sweep), F is the best configuration on every answer metric:
+
+| Config | Strict | Judge: Gemini | Judge: qwen3 | Citation accuracy | False refusals |
+|---|---|---|---|---|---|
+| B | 0.78 | 0.88 | 0.86 | 0.85 | 12 |
+| C | 0.77 | 0.88 | — | 0.87 | 11 |
+| **F** | **0.82** | **0.91** | **0.89** | **0.89** | **9** |
+
+The gain is the same size (+3 points) under the independent judge, so it is not the generator grading itself. It is still within the confidence intervals, but its direction holds on every metric and for both judges. **F is now the default** (`QUERY_REWRITE=1`, `REWRITE_THRESHOLD=0.6`). Only about 45% of questions trigger the extra rewrite call. Reports: `results/mevzuat_F.md`, `results/mevzuat_F_judge-ollama.md`.
 
 **Independent judge.** The answers were also scored by a different model family, the local `qwen3:4b-instruct`, using `docqa rejudge`, which needs no new answers and no API calls:
 
@@ -181,7 +192,7 @@ Each report gives **95% bootstrap confidence intervals** and a **breakdown by qu
 1. **Loading** keeps a location for every piece of text: a page number for PDFs, the nearest heading for Markdown. Words hyphenated across PDF line breaks are re-joined. **Legislation is split by article**: lines such as `MADDE 53-`, `Madde 4 –`, `EK MADDE 2-` or `GEÇİCİ MADDE 1-` are detected together with the title line above them, so a citation reads *"4857_is_kanunu.pdf, Madde 53 — Yıllık ücretli izin hakkı… (s. 21)"* instead of just a page number.
 2. **Chunking** never cuts a sentence in half and repeats the last ~150 characters of each chunk in the next one, so facts that straddle a boundary stay retrievable.
 3. **Hybrid retrieval** combines semantic search (good for paraphrases) with BM25 (good for exact numbers and terms). The two are fused by rank (RRF), which avoids calibrating two incompatible score scales.
-4. **Query rewriting** (optional, `--rewrite`) asks the LLM to restate a colloquial question in the formal terms a document would use, for example *"Patron beni kovarsa…"* → *"işverenin iş sözleşmesini feshetmesi…"*. The original and the rewrites are all searched, and their rankings are fused with RRF.
+4. **Adaptive query rewriting** (on by default) first searches with the question as asked. Only when the best passage shares less than 60% of the question's word stems does it ask the LLM to restate the question in the formal terms a document would use, for example *"Patron beni kovarsa…"* → *"işverenin iş sözleşmesini feshetmesi…"*. The original and the rewrites are all searched, and their rankings are fused with RRF.
 5. **Generation** uses a prompt that only allows information from the numbered sources, requires a `[n]` citation for each claim, and defines one exact sentence for "not in the documents". The citations are parsed back to their source chunks, and invalid numbers are dropped.
 
 ## Turkish-specific details
