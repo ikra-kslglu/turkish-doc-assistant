@@ -1,3 +1,4 @@
+import dataclasses
 import json
 
 import pytest
@@ -217,3 +218,38 @@ def test_rewrites_with_foreign_script_are_dropped(tmp_path):
     llm = RoutingLLM(rewrites=["Kişisel Verileri 保護 Kurulu", "veri aktarımının durdurulması"])
     a = _assistant(tmp_path, llm, query_rewrite=True)
     assert a.rewrite_query("Kurul aktarımı durdurabilir mi?") == ["veri aktarımının durdurulması"]
+
+
+# ------------------------------------------------------- chunk headers & rejudge
+def test_chunk_headers_prefix_document_and_location(tmp_path):
+    a = _assistant(tmp_path, RoutingLLM(), chunk_headers=True)
+    first = a.index.chunks[0]
+    assert first.text.startswith("calisan el kitabi — ")
+    assert a.index.meta["chunk_headers"] is True
+    # an index built without headers cannot be loaded with headers on (and vice versa)
+    plain = _assistant(tmp_path / "plain", RoutingLLM())
+    with pytest.raises(RuntimeError, match="chunk_headers"):
+        DocAssistant(dataclasses.replace(plain.settings, chunk_headers=True), embedder=HashEmbedder()).load_index()
+
+
+def test_rejudge_only_calls_for_strict_failures_and_reports_agreement():
+    from docqa.evaluate import rejudge
+
+    items = [EvalItem("a", "q a", "ev a", ["x"], "direct"), EvalItem("b", "q b", "ev b", ["y"], "paraphrase"),
+             EvalItem("c", "q c", "ev c", ["z"], "direct"), EvalItem("u", "q u", None, [], "unanswerable")]
+    rows = [
+        {"id": "a", "type": "direct", "correct": True, "judge_correct": True, "citation_ok": True,
+         "false_refusal": False, "answer": "x"},
+        {"id": "b", "type": "paraphrase", "correct": False, "judge_correct": True, "citation_ok": True,
+         "false_refusal": False, "answer": "paraphrased y"},
+        {"id": "c", "type": "direct", "correct": False, "judge_correct": False, "citation_ok": False,
+         "false_refusal": True, "answer": "yok"},
+        {"id": "u", "type": "unanswerable", "correct": True, "judge_correct": True, "citation_ok": None,
+         "false_refusal": None, "answer": "yok"},
+    ]
+    judge_llm = JudgeLLM(False)
+    res = rejudge(rows, items, Judge(judge_llm))
+    assert judge_llm.calls == 1  # only "b"
+    assert res["judged_by_call"] == 1 and res["agreement"] == 0.0
+    assert res["disagreements"] == [{"id": "b", "previous": True, "new": False}]
+    assert res["judge_accuracy"]["mean"] == pytest.approx(1 / 3)

@@ -54,13 +54,12 @@ The first run used 187 questions (169 answerable, 18 unanswerable). Hybrid retri
 
 Each change can be switched on and off, so every row below differs from the previous one by exactly one change. Hit@4 is shown for all questions and for paraphrased ones, and accuracy is for answerable questions. The set is now 159 questions (141 answerable, 18 unanswerable), after removing 28 trivia questions.
 
-<!-- D: fill in from results/mevzuat_D.md; C's last 12 unanswerable questions: --resume -->
 | Config | Hit@4 (all / paraphrase) | Accuracy, strict | Accuracy, LLM judge | False refusals | Correct refusals |
 |---|---|---|---|---|---|
 | A: baseline (prompt v1) | 0.86 / 0.69 | 0.79 | 0.87 | 19 / 141 | 18 / 18 |
 | B: + prompt v2 | 0.86 / 0.69 | 0.78 | 0.88 | **12** / 141 | 18 / 18 |
-| C: + query rewriting | 0.87 / **0.82** | 0.77 | 0.88 | **11** / 141 | 6 / 6 (12 pending) |
-| D: + original question weighted ×2 | | | | | |
+| C: + query rewriting | 0.87 / **0.82** | 0.77 | 0.88 | **11** / 141 | 17 / 18 |
+| D: + original question weighted ×2 | 0.85 / 0.78 | 0.76 | 0.89 | 12 / 141 | 17 / 18 |
 
 What each step did:
 
@@ -73,7 +72,9 @@ What each step did:
   | direct | **0.95** | 0.86 |
 
   Paraphrase retrieval went from 0.69 to 0.82, and 9 previously missed articles were now found. But 8 others were lost, almost all from questions that were *already* phrased formally. Rewriting *"Kişisel veriler hangi usul ve esaslara uygun olarak işlenebilir?"* produced vaguer queries such as *"…tabi olduğu hukuki esaslar ve usuller"*. With equal weights, two vague rewrites outvote the precise original 2:1 in rank fusion. One rewrite even contained a stray Chinese word (*"Kişisel Verileri 保護 Kurulu"*).
-- **D** tests the obvious fix: the original question gets twice the weight in fusion (`--original-weight 2`). D reuses C's cached rewrites, so the only difference is the weighting and no extra rewrite calls are needed. New rewrites are also checked for characters from other scripts now, but that check is not part of this comparison.
+- **D** tested the obvious fix: the original question gets twice the weight in fusion (`--original-weight 2`), with C's cached rewrites, so the weighting is the only difference. **It did not work.** Hit@4 for direct questions stayed at 0.86, and the six formally phrased questions C lost were still lost. Meanwhile paraphrase retrieval slipped from 0.82 to 0.78. At ×2 the original only ties the two rewrites combined, so passages that both rewrites agree on still win.
+
+**Conclusion.** B, C and D are within each other's confidence intervals (judged accuracy 0.88–0.89). Query rewriting *moves* which questions succeed (+16 points on paraphrases, −8 on direct questions) rather than raising the total, and it costs an extra LLM call per question. **The default therefore stays at B** (prompt v2, no rewriting: one call, about 0.7 s, and every unanswerable question refused). Rewriting remains an opt-in (`QUERY_REWRITE=1`) for users who mostly ask in everyday language, as in the demo. The one "failed refusal" in C and D (g187, about civil-servant discipline under Law 657) is borderline rather than invented: the answer quotes the KVKK sentence that applies Law 657 to Board members. The next step is *adaptive* rewriting: only rewrite when the plain search looks weak.
 
 ### Benchmark 2: Sample handbook
 

@@ -9,7 +9,7 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from .chunking import Chunk, chunk_sections
+from .chunking import Chunk, add_chunk_headers, chunk_sections
 from .config import Settings
 from .jsonutil import extract_json
 from .loaders import collect_files, load_document
@@ -109,10 +109,13 @@ class DocAssistant:
         for f in collect_files(paths):
             sections.extend(load_document(f))
         chunks: list[Chunk] = chunk_sections(sections, self.settings.chunk_size, self.settings.chunk_overlap)
+        if self.settings.chunk_headers:
+            chunks = add_chunk_headers(chunks)
 
         embeddings = None
         meta = {"files": sorted({c.source for c in chunks}), "num_chunks": len(chunks),
-                "chunk_size": self.settings.chunk_size, "chunk_overlap": self.settings.chunk_overlap}
+                "chunk_size": self.settings.chunk_size, "chunk_overlap": self.settings.chunk_overlap,
+                "chunk_headers": self.settings.chunk_headers}
         if self.needs_embeddings:
             embeddings = self.embedder.embed_documents([c.text for c in chunks])
             meta["embedder"] = self.embedder.name
@@ -123,6 +126,11 @@ class DocAssistant:
 
     def load_index(self) -> VectorIndex:
         self.index = VectorIndex.load(self.settings.index_dir)
+        if bool(self.index.meta.get("chunk_headers")) != self.settings.chunk_headers:
+            raise RuntimeError(
+                f"Index in {self.settings.index_dir} was built with chunk_headers="
+                f"{bool(self.index.meta.get('chunk_headers'))}; rebuild it (--rebuild) or use another --index-dir."
+            )
         built_with = self.index.meta.get("embedder")
         if self.needs_embeddings:
             if built_with is None:

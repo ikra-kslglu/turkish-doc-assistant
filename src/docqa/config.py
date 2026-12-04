@@ -34,6 +34,7 @@ class Settings:
 
     chunk_size: int = 800  # characters
     chunk_overlap: int = 150  # characters
+    chunk_headers: bool = False  # prefix each chunk with its document and location
     top_k: int = 4
     retrieval_mode: str = "hybrid"  # dense | bm25 | hybrid
     query_rewrite: bool = False  # LLM rewrites the question into formal terms before searching
@@ -68,6 +69,7 @@ class Settings:
             temperature=float(env("TEMPERATURE", "0.1")),
             chunk_size=int(env("CHUNK_SIZE", "800")),
             chunk_overlap=int(env("CHUNK_OVERLAP", "150")),
+            chunk_headers=env("CHUNK_HEADERS", "0").strip().lower() in {"1", "true", "yes", "on"},
             top_k=int(env("TOP_K", "4")),
             retrieval_mode=env("RETRIEVAL_MODE", "hybrid"),
             query_rewrite=env("QUERY_REWRITE", "0").strip().lower() in {"1", "true", "yes", "on"},

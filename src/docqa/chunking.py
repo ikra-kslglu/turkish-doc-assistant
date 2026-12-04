@@ -7,7 +7,8 @@ is still retrievable from one chunk.
 
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
+from pathlib import Path
 
 from .loaders import Section
 from .text import split_sentences
@@ -59,3 +60,16 @@ def chunk_sections(sections: list[Section], chunk_size: int = 800, overlap: int 
                     and text in chunks[-1].text):
                 chunks.append(Chunk(len(chunks), section.source, section.location, text))
     return chunks
+
+
+def document_title(source: str) -> str:
+    """A readable name from a file name: "4857_is_kanunu.pdf" -> "4857 is kanunu"."""
+    return Path(source).stem.replace("_", " ").replace("-", " ")
+
+
+def add_chunk_headers(chunks: list[Chunk]) -> list[Chunk]:
+    """Prefix every chunk with where it comes from ("4857 is kanunu — Madde 41 — Fazla çalışma ücreti").
+
+    The second and later chunks of a long article otherwise lose its number and title,
+    which are often the best match for a question ("fazla mesai ücreti")."""
+    return [replace(c, text=f"{document_title(c.source)} — {c.location}\n{c.text}") for c in chunks]

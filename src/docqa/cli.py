@@ -129,6 +129,30 @@ def cmd_generate_eval(args, settings: Settings) -> None:
     print(f"Next: review them with `docqa review {args.out}`")
 
 
+def cmd_rejudge(args, settings: Settings) -> None:
+    from .evaluate import Judge, load_eval_set, rejudge, rejudge_markdown
+    from .providers import get_llm
+
+    data = json.loads(Path(args.results).read_text(encoding="utf-8"))
+    rows = (data.get("answers") or {}).get("rows")
+    if not rows:
+        raise ValueError(f"{args.results} has no answer rows to re-judge.")
+    judge_settings = dataclasses.replace(
+        settings, llm_provider=args.judge, llm_model=os.environ.get("JUDGE_MODEL", ""), temperature=0.0
+    )
+    judge = Judge(get_llm(judge_settings))
+    result = rejudge(rows, load_eval_set(args.eval_file), judge, log=lambda m: print(m, end="\r", flush=True))
+    out = Path(args.out or Path(args.results).with_name(
+        f"{Path(args.results).stem}_judge-{args.judge}.md"))
+    report = rejudge_markdown(args.results, (data.get("answers") or {}).get("judge"), result,
+                              {r["id"]: r for r in rows})
+    out.write_text(report, encoding="utf-8")
+    out.with_suffix(".json").write_text(json.dumps(result, ensure_ascii=False, indent=2, default=list),
+                                        encoding="utf-8")
+    print(report)
+    print(f"Saved to {out}")
+
+
 def cmd_review(args, settings: Settings) -> None:
     from .review import drop_ids, review
 
@@ -147,6 +171,8 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--rewrite", action=argparse.BooleanOptionalAction, default=None,
                         help="LLM query rewriting before search (default: $QUERY_REWRITE or off)")
     parser.add_argument("--prompt-version", type=int, choices=[1, 2], help="answer prompt (default: 2)")
+    parser.add_argument("--chunk-headers", action=argparse.BooleanOptionalAction, default=None,
+                        help="prefix each chunk with its document and article (needs its own --index-dir)")
     parser.add_argument("--original-weight", type=float,
                         help="with --rewrite: weight of the original question in rank fusion (default: 1)")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -186,6 +212,13 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--out", default="eval/generated.jsonl")
     p.set_defaults(func=cmd_generate_eval)
 
+    p = sub.add_parser("rejudge", help="score saved answers again with another judge (no new answers)")
+    p.add_argument("results", help="an eval .json, e.g. results/mevzuat_D.json")
+    p.add_argument("--eval-file", default="eval/mevzuat.jsonl", help="the question set those answers belong to")
+    p.add_argument("--judge", choices=["gemini", "openai", "ollama"], default="ollama")
+    p.add_argument("--out", help="report path (default: <results>_judge-<provider>.md)")
+    p.set_defaults(func=cmd_rejudge)
+
     p = sub.add_parser("review", help="review a generated eval set interactively")
     p.add_argument("eval_file")
     p.add_argument("--only-flagged", action="store_true", help="only items marked needs_review")
@@ -200,6 +233,7 @@ def main(argv: list[str] | None = None) -> None:
         query_rewrite=args.rewrite,
         prompt_version=args.prompt_version,
         original_weight=args.original_weight,
+        chunk_headers=args.chunk_headers,
     )
     try:
         args.func(args, settings)

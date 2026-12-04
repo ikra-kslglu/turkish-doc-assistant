@@ -326,9 +326,75 @@ def run_config(assistant) -> dict:
     return {"llm": f"{s.llm_provider}:{s.llm_model}", "prompt_version": s.prompt_version,
             "query_rewrite": s.query_rewrite, "retrieval_mode": s.retrieval_mode, "top_k": s.top_k,
             "embedder": assistant.index.meta.get("embedder") if assistant.index else None,
-            **({"original_weight": s.original_weight} if s.original_weight != 1.0 else {})}
+            **({"original_weight": s.original_weight} if s.original_weight != 1.0 else {}),
+            **({"chunk_headers": True} if s.chunk_headers else {})}
 
 
 def to_json(retrieval: dict, answers: dict | None, config: dict | None = None) -> str:
     data = {"config": config, "retrieval": retrieval, "answers": answers}
     return json.dumps(data, ensure_ascii=False, indent=2, default=list)
+
+
+# -------------------------------------------------------------------- re-judging
+def rejudge(rows: list[dict], items: list[EvalItem], judge: Judge, log=None) -> dict:
+    """Score saved answers again with a different judge, without asking the questions again.
+
+    Same policy as the original run: strict passes count as correct and refusals as
+    wrong without a call; only the remaining answers go to the judge. Reports how
+    often the new judge agrees with the old one on those answers."""
+    by_id = {it.id: it for it in items}
+    new_rows, compared = [], []
+    for n, r in enumerate(rows, 1):
+        it = by_id.get(r["id"])
+        verdict = r["correct"]
+        called = False
+        if it is not None and it.answerable and not r["correct"] and not r.get("false_refusal"):
+            if log:
+                log(f"[{n}/{len(rows)}] {r['id']}")
+            v = judge(it.question, it.evidence, it.keywords, r["answer"])
+            verdict = r["correct"] if v is None else v
+            called = True
+        row = {**r, "judge_correct": verdict}
+        new_rows.append(row)
+        if called and r.get("judge_correct") is not None:
+            compared.append((r["id"], r["judge_correct"], verdict))
+
+    answerable = [r for r in new_rows if r["citation_ok"] is not None]
+    types = [t for t in TYPES if any(r["type"] == t for r in new_rows)]
+    agree = sum(a == b for _, a, b in compared)
+    return {
+        "judge": judge.name,
+        "judge_accuracy": summarize(r["judge_correct"] for r in answerable),
+        "judge_accuracy_by_type": {t: summarize(r["judge_correct"] for r in new_rows if r["type"] == t) for t in types},
+        "judged_by_call": len(compared),
+        "agreement": agree / len(compared) if compared else float("nan"),
+        "disagreements": [{"id": i, "previous": a, "new": b} for i, a, b in compared if a != b],
+        "rows": new_rows,
+    }
+
+
+def rejudge_markdown(source: str, previous_judge: str | None, result: dict, rows_by_id: dict) -> str:
+    lines = [
+        f"# Re-judged: {source}",
+        "",
+        f"- New judge: `{result['judge']}` · previous judge: `{previous_judge or 'unknown'}`",
+        f"- Answers sent to the judge (strict check failed, not a refusal): {result['judged_by_call']}",
+        f"- Agreement with the previous judge on those: {result['agreement']:.0%}",
+        "",
+        "| Metric | Value |",
+        "|---|---|",
+        f"| Answer accuracy, LLM judge `{result['judge']}` (answerable) | {fmt(result['judge_accuracy'])} |",
+        "",
+        "| Type | Accuracy | n |",
+        "|---|---|---|",
+    ]
+    for t, v in result["judge_accuracy_by_type"].items():
+        lines.append(f"| {t} | {fmt(v)} | {v['n']} |")
+    lines += ["", "## Disagreements", ""]
+    for d in result["disagreements"]:
+        r = rows_by_id[d["id"]]
+        lines.append(f"- **{d['id']}** previous: {'correct' if d['previous'] else 'wrong'} → new: "
+                     f"{'correct' if d['new'] else 'wrong'} · {r['question']}  \n  → {r['answer'][:300]}")
+    if not result["disagreements"]:
+        lines.append("None.")
+    return "\n".join(lines) + "\n"
