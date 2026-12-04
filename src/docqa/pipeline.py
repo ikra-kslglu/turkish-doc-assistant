@@ -16,7 +16,7 @@ from .loaders import collect_files, load_document
 from .prompts import NOT_FOUND, REWRITE_PROMPT, REWRITE_SYSTEM, build_prompt, get_system_prompt
 from .providers import LLM, Embedder, get_embedder, get_llm
 from .store import RRF_K, Hit, VectorIndex
-from .text import turkish_lower
+from .text import stem_coverage, turkish_lower
 
 _CITATION_RE = re.compile(r"\[(\d+)\]")
 
@@ -200,7 +200,15 @@ class DocAssistant:
             self.load_index()
         mode = mode or self.settings.retrieval_mode
         k = k or self.settings.top_k
-        rewrites = self.rewrite_query(question) if self.settings.query_rewrite else []
+        if not self.settings.query_rewrite:
+            return self._search(question, k, mode)
+        if self.settings.rewrite_threshold > 0:
+            # Adaptive: keep the plain search when its best passage already shares most of
+            # the question's words; rewrite only questions phrased unlike the documents.
+            plain = self._search(question, k, mode)
+            if plain and stem_coverage(question, plain[0].chunk.text) >= self.settings.rewrite_threshold:
+                return plain
+        rewrites = self.rewrite_query(question)
         if not rewrites:
             return self._search(question, k, mode)
 

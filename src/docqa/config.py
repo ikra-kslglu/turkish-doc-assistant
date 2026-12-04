@@ -39,6 +39,7 @@ class Settings:
     retrieval_mode: str = "hybrid"  # dense | bm25 | hybrid
     query_rewrite: bool = False  # LLM rewrites the question into formal terms before searching
     original_weight: float = 1.0  # weight of the user's own question vs. each rewrite in rank fusion
+    rewrite_threshold: float = 0.0  # >0: rewrite only when the plain search covers less than this share of the question
     prompt_version: int = 2
 
     index_dir: Path = field(default_factory=lambda: Path("index"))
@@ -75,6 +76,7 @@ class Settings:
             query_rewrite=env("QUERY_REWRITE", "0").strip().lower() in {"1", "true", "yes", "on"},
             prompt_version=int(env("PROMPT_VERSION", "2")),
             original_weight=float(env("ORIGINAL_WEIGHT", "1.0")),
+            rewrite_threshold=float(env("REWRITE_THRESHOLD", "0")),
             index_dir=Path(env("INDEX_DIR", "index")),
         )
         values.update({k: v for k, v in overrides.items() if v is not None})

@@ -253,3 +253,17 @@ def test_rejudge_only_calls_for_strict_failures_and_reports_agreement():
     assert res["judged_by_call"] == 1 and res["agreement"] == 0.0
     assert res["disagreements"] == [{"id": "b", "previous": True, "new": False}]
     assert res["judge_accuracy"]["mean"] == pytest.approx(1 / 3)
+
+
+def test_adaptive_rewrite_skips_questions_phrased_like_the_document(tmp_path):
+    from docqa.text import stem_coverage
+
+    assert stem_coverage("parola en az karakter", "Parolalar en az 14 karakter olmalıdır.") == 1.0
+    assert stem_coverage("şifrem ne kadar uzun", "Parolalar en az 14 karakter olmalıdır.") == 0.0
+
+    llm = RoutingLLM(rewrites=["parola uzunluğu"])
+    a = _assistant(tmp_path, llm, query_rewrite=True, rewrite_threshold=0.6)
+    a.retrieve("Parolalar en az kaç karakter olmalıdır?")  # document wording -> no rewrite
+    assert llm.calls["rewrite"] == 0
+    a.retrieve("Şifrem kaç harfli seçilmeli?")  # everyday wording -> rewrite
+    assert llm.calls["rewrite"] == 1

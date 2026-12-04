@@ -173,6 +173,9 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--prompt-version", type=int, choices=[1, 2], help="answer prompt (default: 2)")
     parser.add_argument("--chunk-headers", action=argparse.BooleanOptionalAction, default=None,
                         help="prefix each chunk with its document and article (needs its own --index-dir)")
+    parser.add_argument("--rewrite-threshold", type=float,
+                        help="with --rewrite: rewrite only when the plain search covers less than this share "
+                             "of the question's words (e.g. 0.6); 0 = always rewrite")
     parser.add_argument("--original-weight", type=float,
                         help="with --rewrite: weight of the original question in rank fusion (default: 1)")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -234,6 +237,7 @@ def main(argv: list[str] | None = None) -> None:
         prompt_version=args.prompt_version,
         original_weight=args.original_weight,
         chunk_headers=args.chunk_headers,
+        rewrite_threshold=args.rewrite_threshold,
     )
     try:
         args.func(args, settings)

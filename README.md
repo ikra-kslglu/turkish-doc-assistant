@@ -74,7 +74,29 @@ What each step did:
   Paraphrase retrieval went from 0.69 to 0.82, and 9 previously missed articles were now found. But 8 others were lost, almost all from questions that were *already* phrased formally. Rewriting *"Kişisel veriler hangi usul ve esaslara uygun olarak işlenebilir?"* produced vaguer queries such as *"…tabi olduğu hukuki esaslar ve usuller"*. With equal weights, two vague rewrites outvote the precise original 2:1 in rank fusion. One rewrite even contained a stray Chinese word (*"Kişisel Verileri 保護 Kurulu"*).
 - **D** tested the obvious fix: the original question gets twice the weight in fusion (`--original-weight 2`), with C's cached rewrites, so the weighting is the only difference. **It did not work.** Hit@4 for direct questions stayed at 0.86, and the six formally phrased questions C lost were still lost. Meanwhile paraphrase retrieval slipped from 0.82 to 0.78. At ×2 the original only ties the two rewrites combined, so passages that both rewrites agree on still win.
 
-**Conclusion.** B, C and D are within each other's confidence intervals (judged accuracy 0.88–0.89). Query rewriting *moves* which questions succeed (+16 points on paraphrases, −8 on direct questions) rather than raising the total, and it costs an extra LLM call per question. **The default therefore stays at B** (prompt v2, no rewriting: one call, about 0.7 s, and every unanswerable question refused). Rewriting remains an opt-in (`QUERY_REWRITE=1`) for users who mostly ask in everyday language, as in the demo. The one "failed refusal" in C and D (g187, about civil-servant discipline under Law 657) is borderline rather than invented: the answer quotes the KVKK sentence that applies Law 657 to Board members. The next step is *adaptive* rewriting: only rewrite when the plain search looks weak.
+**Conclusion.** B, C and D are within each other's confidence intervals (judged accuracy 0.88–0.89). Query rewriting *moves* which questions succeed (+16 points on paraphrases, −8 on direct questions) rather than raising the total, and it costs an extra LLM call per question. **The default therefore stays at B** (prompt v2, no rewriting: one call, about 0.7 s, and every unanswerable question refused). Rewriting remains an opt-in (`QUERY_REWRITE=1`) for users who mostly ask in everyday language, as in the demo. The one "failed refusal" in C and D (g187, about civil-servant discipline under Law 657) is borderline rather than invented: the answer quotes the KVKK sentence that applies Law 657 to Board members. The next step was *adaptive* rewriting (F, below).
+
+**F: adaptive rewriting.** C's problem was that it rewrote every question, including those already phrased like the law. F rewrites a question only when the plain search looks weak: when the best passage contains less than 60% of the question's word stems (`--rewrite --rewrite-threshold 0.6`). The signal separates the two kinds of question well: the median coverage is 0.75 for direct questions and 0.40 for paraphrased ones. F uses C's cached rewrites, so these retrieval runs cost no API calls:
+
+| Hybrid Hit@4 | All | Direct | Paraphrase |
+|---|---|---|---|
+| B: no rewriting | 0.86 | 0.93 | 0.69 |
+| C: always rewrite | 0.87 | 0.86 | 0.82 |
+| **F: adaptive, threshold 0.6** | **0.89** | **0.93** | **0.80** |
+| F, threshold 0.5 / 0.7 | 0.89 / 0.90 | 0.92 / 0.93 | 0.80 / 0.82 |
+
+F keeps B's direct-question recall and most of C's paraphrase gain, and it is not sensitive to the threshold. That matters because the threshold was chosen on this same question set. Compared question by question, F finds 8 articles that B misses and misses 3 that B finds; against C the count is 5 to 1. The direction is consistent, but with this many questions it is not yet statistically significant (sign test p ≈ 0.22 for both). Reports: `results/mevzuat_F_retrieval.md`, `_F05_`, `_F07_`.
+
+**Independent judge.** The answers were also scored by a different model family, the local `qwen3:4b-instruct`, using `docqa rejudge`, which needs no new answers and no API calls:
+
+| Config | Judge: Gemini | Judge: qwen3 (independent) | Agreement on the judged answers |
+|---|---|---|---|
+| B | 0.88 | 0.86 | 84% (16 / 19) |
+| D | 0.89 | 0.85 | 77% (17 / 22) |
+
+Every disagreement went the same way: Gemini accepted an answer that qwen3 rejected. So the self-judging bias is real but small (2–4 points, inside the confidence intervals). qwen3 is also sometimes too strict; for example, it rejected a correct answer about the 45-hour week (g154). The true accuracy lies around 0.85–0.89 whichever judge is used, and the B-vs-D comparison does not change. Reports: `results/mevzuat_B_judge-ollama.md`, `results/mevzuat_D_judge-ollama.md`.
+
+**Also tried, did not help: chunk headers (E).** Prefixing every chunk with its law and article (`--chunk-headers`, for example *"4857 is kanunu — Madde 41 — Fazla çalışma ücreti"*) was measured retrieval-only, which costs no API calls. Hybrid Hit@4 fell from 0.86 to 0.83, and on paraphrased questions from 0.69 to 0.62. BM25 and dense search both got worse. The shared header words make the chunks of one article look alike, so the article title does not help the search tell them apart. The option is kept for other corpora, but it is off by default. Report: [`results/mevzuat_E_retrieval.md`](results/mevzuat_E_retrieval.md).
 
 ### Benchmark 2: Sample handbook
 
@@ -262,7 +284,7 @@ tests/           offline tests
 - **No OCR.** Scanned PDFs need to go through OCR first.
 - **Exact search.** Nearest-neighbour search is a brute-force NumPy dot product, which is fine for thousands of chunks. For millions, swap in FAISS or a vector database.
 - **Answer scoring.** The strict keyword check rejects correct answers that use different words, and the LLM judge can be lenient. Both numbers are reported, and the truth lies between them. Strict passes never reach the judge, so the judge can only raise the score for answers that failed the strict check.
-- **Self-evaluation bias.** The same model family generates the questions, answers them and judges them. A different judge provider (`--judge openai`) would give a more independent check.
+- **Self-evaluation bias.** Gemini generates, answers and judges. A re-judge by a different model family (qwen3) moved the scores by only 2–4 points (see above), but the questions are still generated by Gemini.
 - Possible next steps: a larger embedding model (paraphrase recall), a re-ranker (cross-encoder), conversation memory for follow-up questions, and streaming responses.
 
 ## License
