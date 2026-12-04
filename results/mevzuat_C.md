@@ -23,8 +23,6 @@
 | dense | 0.84 [0.76–0.92] | 0.71 [0.58–0.84] | 0.95 [0.86–1.00] |
 | hybrid | 0.86 [0.78–0.93] | 0.82 [0.71–0.93] | 0.95 [0.86–1.00] |
 
-> ⚠️ **Incomplete:** 147/159 questions answered before the run stopped (API quota). Run the same command again with `--resume` to finish.
-
 ## Answers (gemini:gemini-3.5-flash-lite, retrieval: hybrid)
 
 | Metric | Value |
@@ -32,9 +30,9 @@
 | Answer accuracy, strict keywords (answerable) | 0.77 [0.70–0.84] |
 | Answer accuracy, LLM judge `gemini:gemini-3.5-flash-lite` (answerable) | 0.88 [0.82–0.93] |
 | Citation accuracy (answerable) | 0.87 [0.81–0.91] |
-| Correct refusals (unanswerable) | 1.00 [1.00–1.00] |
+| Correct refusals (unanswerable) | 0.94 [0.83–1.00] |
 | False refusals | 11 / 141 |
-| Mean latency | 3.7 s |
+| Mean latency | 3.9 s |
 
 ### Accuracy by question type
 
@@ -43,7 +41,7 @@
 | direct | 0.74 [0.65–0.84] | 0.86 [0.78–0.93] | 74 |
 | paraphrase | 0.71 [0.58–0.84] | 0.87 [0.76–0.96] | 45 |
 | numeric | 0.95 [0.86–1.00] | 0.95 [0.86–1.00] | 22 |
-| unanswerable | 1.00 [1.00–1.00] | 1.00 [1.00–1.00] | 6 |
+| unanswerable | 0.94 [0.83–1.00] | 0.94 [0.83–1.00] | 18 |
 
 ### Failures
 
@@ -85,3 +83,5 @@
   → Bu sorunun cevabı verilen dokümanlarda yer almıyor.
 - **g165** (paraphrase) İşçilerin kıdem ve çalışma sürelerinin nasıl hesaplanacağı hangi kurumların fikri alınarak kararlaştırılır?  
   → Bu sorunun cevabı verilen dokümanlarda yer almıyor.
+- **g187** (unanswerable) 657 sayılı Devlet Memurları Kanunu'na tabi personel disiplin soruşturması nasıl yürütülür?  
+  → Kurul üyeleri hakkında yapılacak disiplin soruşturması ve kovuşturmasında 657 sayılı Kanun hükümleri uygulanır [1].
