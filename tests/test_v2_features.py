@@ -274,3 +274,23 @@ def test_adaptive_rewrite_skips_questions_phrased_like_the_document(tmp_path):
 def test_default_is_adaptive_rewriting():
     s = Settings()
     assert s.query_rewrite is True and s.rewrite_threshold == 0.6 and s.prompt_version == 2
+
+
+# ------------------------------------------------------------------------- UI
+def test_format_answer_handles_sources_limits_and_quota(tmp_path):
+    from docqa.providers import QuotaExceeded
+    from docqa.ui import MAX_QUESTION_CHARS, examples_for, format_answer
+
+    a = _assistant(tmp_path, RoutingLLM(reply="Yıllık izin 21 iş günüdür [1]."))
+    out = format_answer(a, "Yıllık izin kaç gün?")
+    assert "21 iş günü" in out and "**Kaynaklar**" in out and "calisan_el_kitabi.md" in out
+    assert format_answer(a, "   ") == "Lütfen bir soru yazın."
+    assert "çok uzun" in format_answer(a, "x" * (MAX_QUESTION_CHARS + 1))
+    assert examples_for(a)[0] == "Yıllık izin hakkım kaç gün?"
+
+    class QuotaLLM(RoutingLLM):
+        def generate(self, system, prompt):
+            raise QuotaExceeded("daily")
+
+    b = _assistant(tmp_path / "b", QuotaLLM())
+    assert "kotası doldu" in format_answer(b, "Yıllık izin kaç gün?")

@@ -282,11 +282,13 @@ src/docqa/
   generate.py    LLM-generated eval questions with verbatim-evidence validation
   review.py      interactive human review of generated questions
   cli.py         `docqa` command
+  ui.py          Gradio chat UI shared by the local app and the Hugging Face Space
 app/             FastAPI + Gradio
 data/sample/     a fictional Turkish employee handbook
 data/mevzuat/    İş Kanunu + KVKK (via scripts/download_mevzuat.py)
 eval/            question sets
 scripts/         corpus download, demo GIF
+deploy/huggingface/  Space files: app.py, requirements.txt, README.md
 tests/           offline tests
 ```
 
